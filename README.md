@@ -128,6 +128,20 @@ The LLM also sees each entry's success rate, which is not printed. The verdict
 comes from an LLM and can vary between runs: read the listed failures,
 especially when they disagree.
 
+## Web UI
+
+```sh
+pipelines-watch serve   # http://localhost:8080 (PW_WEB_PORT)
+```
+
+A read-only page for one project (`PW_WEB_PROJECT`, default `vtk/vtk`) with
+three tabs: **Jobs** (the watcher's decisions in `PW_STATE_DIR`, plus jobs
+Prometheus reports failed that are not decided yet), **Common CI errors** (the
+knowledge entries grouped by error type and platform, with their retry pass
+rate) and **Runners** (the project's runners from the GitLab API, which needs
+`PW_GITLAB_TOKEN`, cached for 5 minutes). In a container, run `serve` with the
+same state volume and knowledge mount as the watcher and publish port 8080.
+
 ## Tests and checks
 
 ```sh

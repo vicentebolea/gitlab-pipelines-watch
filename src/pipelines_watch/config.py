@@ -25,3 +25,5 @@ class Settings(BaseSettings):
     min_confidence: float = 0.6
     dry_run: bool = False
     metrics_port: int = 9101  # 9100 is node_exporter
+    web_project: str = "vtk/vtk"  # the project the web UI shows
+    web_port: int = 8080

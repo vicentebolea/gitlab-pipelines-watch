@@ -210,6 +210,8 @@ All settings are `PW_*` environment variables, defined in `config.py`:
 | `PW_MAX_RETRIES_PER_JOB` | 2 | Per (pipeline, job name) |
 | `PW_MIN_CONFIDENCE` | 0.6 | Threshold to act on an LLM retry decision |
 | `PW_DRY_RUN` | false | Log decisions without retrying |
+| `PW_WEB_PROJECT` | `vtk/vtk` | Project shown by the web UI |
+| `PW_WEB_PORT` | 8080 | Web UI port |
 
 ## Module map
 
@@ -224,7 +226,8 @@ All settings are `PW_*` environment variables, defined in `config.py`:
 | `entries.py` | `Entry` model and its markdown files |
 | `extract.py` | LLM extraction of snippet, platform and error type; scrubbing |
 | `manifest.py` | Writes (builder) and checks (watcher) the corpus manifest |
-| `cli.py` | The `watch` command |
+| `web.py`, `static/` | Read-only web UI (`serve`): jobs, common errors, runners |
+| `cli.py` | The `watch`, `check`, `diagnose` and `serve` commands |
 
 ## Observability
 

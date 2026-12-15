@@ -64,6 +64,12 @@ class State:
             (project, pipeline_id, job_name),
         ).fetchone()[0]
 
+    def decisions(self, project):
+        """Every decision for a project, newest job first, as dicts (for the web UI)."""
+        cur = self.db.execute("SELECT * FROM decisions WHERE project=? ORDER BY job_id DESC", (project,))
+        cols = [c[0] for c in cur.description]
+        return [dict(zip(cols, row)) for row in cur]
+
     def record(self, project, job_id, pipeline_id, job_name, retry, reason, new_job_id=None):
         with self.db:
             self.db.execute(

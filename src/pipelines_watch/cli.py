@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(prog="pipelines-watch")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("watch", help="poll Prometheus and retry transient failures")
+    sub.add_parser("serve", help="serve the web UI (PW_WEB_PROJECT, PW_WEB_PORT)")
     sub.add_parser("check", help="check the mounted knowledge is compatible with this version")
     d = sub.add_parser("diagnose", help="say whether a retry is a good idea for a job log")
     d.add_argument("file", nargs="?", help="log file, or - for stdin (default: stdin)")
@@ -41,6 +42,11 @@ def main():
         print(manifest.check(cfg.knowledge_dir, cfg.embedding_model))
     elif args.cmd == "diagnose":
         diagnose(cfg, args)
+    elif args.cmd == "serve":
+        import uvicorn
+
+        from .web import create_app
+        uvicorn.run(create_app(cfg), host="0.0.0.0", port=cfg.web_port)
     else:
         if not cfg.gitlab_token:
             parser.error("watch needs PW_GITLAB_TOKEN")
