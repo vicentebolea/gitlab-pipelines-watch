@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir .
 # lives in /state.
 ENV PW_KNOWLEDGE_DIR=/kb/knowledge PW_STATE_DIR=/state
 VOLUME /state
-EXPOSE 9101
+EXPOSE 9101 8080
 
 ENTRYPOINT ["pipelines-watch"]
 CMD ["watch"]

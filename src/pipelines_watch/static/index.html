@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pipelines-watch</title>
+<style>
+  :root { color-scheme: light dark; --muted: #888; --line: #8884; --ok: #2a9d4b; --bad: #d1453b; --warn: #c98a00; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0 auto; max-width: 1400px; padding: 1rem; }
+  header { display: flex; align-items: baseline; gap: 1rem; }
+  h1 { font-size: 1.2rem; margin: 0; }
+  nav { display: flex; gap: .25rem; margin: 1rem 0 .5rem; border-bottom: 1px solid var(--line); }
+  nav button { border: 0; background: none; padding: .5rem 1rem; cursor: pointer; font: inherit;
+               border-bottom: 2px solid transparent; color: inherit; }
+  nav button.active { border-color: currentColor; font-weight: 600; }
+  .bar { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
+  .bar input { flex: 1; max-width: 30rem; padding: .3rem .5rem; font: inherit; }
+  .muted { color: var(--muted); }
+  .error { color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { cursor: pointer; user-select: none; white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  pre { margin: 0; max-width: 60rem; max-height: 8rem; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  .tag { display: inline-block; padding: 0 .4rem; margin: 1px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  section { display: none; } section.active { display: block; }
+</style>
+</head>
+<body>
+<header><h1>pipelines-watch</h1><span id="project" class="muted"></span></header>
+<nav>
+  <button data-tab="jobs" class="active">Jobs</button>
+  <button data-tab="errors">Common CI errors</button>
+  <button data-tab="runners">Runners</button>
+</nav>
+<div class="bar">
+  <input id="filter" type="search" placeholder="Filter rows">
+  <button id="refresh">Refresh</button>
+  <span id="status" class="muted"></span>
+</div>
+<section id="jobs" class="active"></section>
+<section id="errors"></section>
+<section id="runners"></section>
+
+<script>
+const $ = s => document.querySelector(s);
+let info = {}, current = "jobs";
+const data = {}, sort = {};
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const jobLink = id => id ? `<a href="${info.gitlab_url}/${info.project}/-/jobs/${id}" target="_blank">#${id}</a>` : "";
+const pct = x => `${Math.round(x * 100)}%`;
+const ago = t => {
+  if (!t) return "";
+  const s = (Date.now() - new Date(t)) / 1000;
+  return s < 120 ? `${Math.round(s)} s ago` : s < 7200 ? `${Math.round(s / 60)} min ago`
+       : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
+};
+
+// Each tab: columns as [title, sort key, cell renderer], and how to get its rows from the API data.
+const tabs = {
+  jobs: {
+    url: "/api/jobs",
+    rows: d => [
+      ...d.pending.map(p => ({...p, decision: "pending", reason: p.failure_reason})),
+      ...d.decisions.map(r => ({...r, decision: r.retry ? "retry" : "skip"})),
+    ],
+    note: d => (d.error ? `<p class="error">${esc(d.error)}</p>` : "") +
+      `<p class="muted">${d.pending.length} failed jobs not yet decided, ${d.decisions.length} decisions.</p>`,
+    cols: [
+      ["Job", "job_id", r => jobLink(r.job_id)],
+      ["Name", "job_name", r => esc(r.job_name)],
+      ["Pipeline", "pipeline_id", r => r.pipeline_id ? `<a href="${info.gitlab_url}/${info.project}/-/pipelines/${r.pipeline_id}" target="_blank">#${r.pipeline_id}</a>` : ""],
+      ["Decision", "decision", r => `<span class="${{retry: "ok", skip: "bad", pending: "warn"}[r.decision]}">${r.decision}</span>`],
+      ["Reason", "reason", r => esc(r.reason)],
+      ["Retried as", "new_job_id", r => jobLink(r.new_job_id)],
+    ],
+    initialSort: ["job_id", -1],
+  },
+  errors: {
+    url: "/api/errors",
+    rows: d => d,
+    note: d => `<p class="muted">${d.length} error groups from ${d.reduce((n, g) => n + g.count, 0)} retried failures in the knowledge. Pass rate is the share of retries that passed.</p>`,
+    cols: [
+      ["Error type", "error_type", r => esc(r.error_type)],
+      ["Platform", "platform", r => esc(r.platform)],
+      ["Count", "count", r => r.count, "num"],
+      ["Retry pass rate", "pass_rate", r => `<span class="${r.pass_rate >= .5 ? "ok" : "bad"}">${pct(r.pass_rate)}</span> <span class="muted">(${r.passed}/${r.count})</span>`, "num"],
+      ["Jobs", "jobs", r => r.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join(" ")],
+      ["Example", "snippet", r => `${jobLink(r.example_job_id)}<pre>${esc(r.snippet)}</pre>`],
+    ],
+    initialSort: ["count", -1],
+  },
+  runners: {
+    url: "/api/runners",
+    rows: d => d,
+    note: d => `<p class="muted">${d.length} runners available to ${esc(info.project)}, ${d.filter(r => r.status === "online").length} online.</p>`,
+    cols: [
+      ["ID", "id", r => r.id, "num"],
+      ["Description", "description", r => esc(r.description)],
+      ["Type", "runner_type", r => esc(r.runner_type)],
+      ["Status", "status", r => `<span class="${r.status === "online" ? "ok" : "bad"}">${esc(r.status)}</span>${r.paused ? ' <span class="warn">paused</span>' : ""}`],
+      ["Tags", "tag_list", r => (r.tag_list || []).map(t => `<span class="tag">${esc(t)}</span>`).join(" ")],
+      ["Platform", "platform", r => esc([r.platform, r.architecture].filter(Boolean).join("/"))],
+      ["Version", "version", r => esc(r.version)],
+      ["Last contact", "contacted_at", r => `<span title="${esc(r.contacted_at)}">${ago(r.contacted_at)}</span>`],
+    ],
+    initialSort: ["status", 1],
+  },
+};
+
+function render() {
+  const t = tabs[current], el = $("#" + current), d = data[current];
+  if (d === undefined) return;
+  if (d.detail !== undefined) { el.innerHTML = `<p class="error">${esc(d.detail)}</p>`; return; }
+  const [key, dir] = sort[current] || t.initialSort;
+  const q = $("#filter").value.toLowerCase();
+  const rows = t.rows(d)
+    .filter(r => !q || JSON.stringify(r).toLowerCase().includes(q))
+    .sort((a, b) => {
+      const x = a[key] ?? "", y = b[key] ?? "";
+      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir;
+    });
+  el.innerHTML = t.note(d) + "<table><thead><tr>" +
+    t.cols.map(([title, k]) => `<th data-key="${k}">${title}${k === key ? (dir > 0 ? " &#9650;" : " &#9660;") : ""}</th>`).join("") +
+    "</tr></thead><tbody>" +
+    rows.map(r => "<tr>" + t.cols.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("") + "</tr>").join("") +
+    "</tbody></table>";
+  el.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.key, [ck, cd] = sort[current] || t.initialSort;
+    sort[current] = [k, k === ck ? -cd : 1];
+    render();
+  });
+}
+
+async function load(tab, force) {
+  if (data[tab] !== undefined && !force) return render();
+  $("#status").textContent = "Loading...";
+  try {
+    const res = await fetch(tabs[tab].url);
+    data[tab] = await res.json();
+    $("#status").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    data[tab] = {detail: String(e)};
+    $("#status").textContent = "";
+  }
+  if (tab === current) render();
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button, section").forEach(e => e.classList.remove("active"));
+  b.classList.add("active");
+  current = b.dataset.tab;
+  $("#" + current).classList.add("active");
+  load(current);
+});
+$("#filter").oninput = render;
+$("#refresh").onclick = () => load(current, true);
+
+fetch("/api/info").then(r => r.json()).then(i => {
+  info = i;
+  $("#project").textContent = i.project;
+  load(current);
+});
+</script>
+</body>
+</html>

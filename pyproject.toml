@@ -15,10 +15,12 @@ dependencies = [
     "pydantic-settings",
     "aiolimiter",
     "pyyaml",
+    "fastapi",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]
 
 [project.scripts]
 pipelines-watch = "pipelines_watch.cli:main"
@@ -29,3 +31,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+pipelines_watch = ["static/*"]
