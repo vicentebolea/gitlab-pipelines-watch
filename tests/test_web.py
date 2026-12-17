@@ -32,11 +32,12 @@ def test_jobs_without_prometheus(tmp_path, monkeypatch):
 
 
 def test_errors_grouped_for_the_project(tmp_path):
-    for i, outcome in enumerate(["retry_passed", "retry_passed", "retry_failed"]):
-        entries.save(tmp_path, Entry(**E, project="vtk/vtk", job_id=i, outcome=outcome))
+    for i, (outcome, runner) in enumerate([("retry_passed", "a.x"), ("retry_passed", None), ("retry_failed", "a.y")]):
+        entries.save(tmp_path, Entry(**E, project="vtk/vtk", job_id=i, outcome=outcome, runner=runner))
     entries.save(tmp_path, Entry(**E, project="other/p", job_id=9, outcome="retry_failed"))
     [g] = client(tmp_path).get("/api/errors").json()
     assert (g["error_type"], g["count"], g["passed"]) == ("git", 3, 2)
+    assert g["hosts"] == [["a", 2], ["unknown", 1]]
 
 
 def test_runners_need_a_token(tmp_path):

@@ -88,6 +88,7 @@ const tabs = {
       ["Count", "count", r => r.count, "num"],
       ["Retry pass rate", "pass_rate", r => `<span class="${r.pass_rate >= .5 ? "ok" : "bad"}">${pct(r.pass_rate)}</span> <span class="muted">(${r.passed}/${r.count})</span>`, "num"],
       ["Jobs", "jobs", r => r.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join(" ")],
+      ["Hosts", "hosts", r => r.hosts.map(([h, n]) => `<span class="tag" title="${esc(r.runners.filter(x => x.split(".")[0] === h).join(", "))}">${esc(h)} <b>${n}</b></span>`).join(" ")],
       ["Example", "snippet", r => `${jobLink(r.example_job_id)}<pre>${esc(r.snippet)}</pre>`],
     ],
     initialSort: ["count", -1],

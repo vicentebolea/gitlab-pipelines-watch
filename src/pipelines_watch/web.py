@@ -1,5 +1,5 @@
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import gitlab
@@ -51,6 +51,9 @@ def create_app(cfg):
             passed = sum(e.outcome == "retry_passed" for e in es)
             out.append(dict(error_type=error_type, platform=platform, count=len(es), passed=passed,
                             pass_rate=passed / len(es), jobs=sorted({e.job_name for e in es}),
+                            # runner descriptions are host.queue, e.g. fitho.vtk.concurrent
+                            hosts=Counter((e.runner or "unknown").split(".")[0] for e in es).most_common(),
+                            runners=sorted({e.runner for e in es if e.runner}),
                             snippet=es[-1].snippet, example_job_id=es[-1].job_id))
         return sorted(out, key=lambda g: -g["count"])
 
