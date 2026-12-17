@@ -22,6 +22,7 @@ class Entry(BaseModel):
     outcome: str  # retry_passed | retry_failed
     similar: int | None = None  # retries of the same error in the corpus, this one included
     success_rate: float | None = None  # share of those retries that passed
+    runner: str | None = None  # description of the runner (host) that ran the failed job
 
     @property
     def id(self):
